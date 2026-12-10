@@ -16,6 +16,7 @@ let tasks = [];
 let endpoints = [];
 let sdkRequests = 0;
 let responseMode = 'ready';
+const originalFetch = globalThis.fetch;
 
 /** Render the official demo's programmatic v2 initialization with synthetic values. */
 function fixture(path) {
@@ -31,13 +32,26 @@ function fixture(path) {
     window.setCaptchaMode = () => { window.simulationStarted = true; };
     for (const name of ['input', 'change']) document.addEventListener(name, () => captchaEvents.push(name));
     ${path === '/loaded' ? 'window.frcWidget = {};' : ''}
-  </script><script type="module">
+  </script><script type="${path === '/delayed' ? 'text/rocketlazyloadscript' : 'module'}">
     import { FriendlyCaptchaSDK } from '/npm/@friendlycaptcha/sdk@0.1/+esm';
     const sdk = new FriendlyCaptchaSDK();
     sdk.createWidget({element: document.getElementById('frcMount'),
       ${path === '/missing-key' ? '' : 'sitekey: "captured-fixture-v2-key"'}
     });
-  </script>`;
+  </script>${
+    path === '/delayed'
+      ? `<script>
+    window.startDelayedSDK = () => {
+      const source = document.querySelector('script[type="text/rocketlazyloadscript"]');
+      const script = document.createElement('script');
+      script.type = 'module';
+      script.textContent = source.textContent;
+      script.onload = script.onerror = () => { window.delayedSettled = true; };
+      document.head.appendChild(script);
+    };
+  </script>`
+      : ''
+  }`;
 }
 
 before(async () => {
@@ -83,6 +97,12 @@ before(async () => {
   }).listen(0, '127.0.0.1');
   await once(server, 'listening');
   baseUrl = `http://127.0.0.1:${server.address().port}`;
+  // Guard the real SDK's fetch so a regression cannot reach a paid external endpoint.
+  globalThis.fetch = (input, options) => {
+    const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+    assert.equal(url.origin, baseUrl, 'External requests are forbidden in local tests.');
+    return originalFetch(input, options);
+  };
   browser = await puppeteer.launch({
     headless: true,
     args: process.env.CI ? ['--no-sandbox', '--disable-setuid-sandbox'] : [],
@@ -90,6 +110,7 @@ before(async () => {
 });
 
 after(async () => {
+  globalThis.fetch = originalFetch;
   await browser?.close();
   if (server) await new Promise((resolve) => server.close(resolve));
 });
@@ -104,6 +125,12 @@ async function run(path = '/', mode = 'ready') {
   process.env.FRIENDLY_CAPTCHA_V2_TARGET_URL = baseUrl + path;
   const page = await browser.newPage();
   page.setDefaultTimeout(3000);
+  const blockedSDKRequests = [];
+  page.on('requestfailed', (request) => {
+    if (new URL(request.url()).pathname.includes('/@friendlycaptcha/sdk')) {
+      blockedSDKRequests.push(request.url());
+    }
+  });
   const solver = new CaptchaClient({
     clientKey: 'fixture-key',
     baseUrl,
@@ -111,6 +138,25 @@ async function run(path = '/', mode = 'ready') {
     pollingInterval: 1,
   });
   try {
+    if (path === '/delayed') {
+      const createTask = solver.createTask.bind(solver);
+      solver.createTask = async (...args) => {
+        const taskId = await createTask(...args);
+        await page.evaluate(() => window.startDelayedSDK());
+        const settled = await page.waitForFunction(() => window.delayedSettled);
+        await settled.dispose();
+        return taskId;
+      };
+    }
+    if (path === '/intercepted') {
+      await page.setRequestInterception(true);
+      page.on('request', (request) => {
+        if (request.isInterceptResolutionHandled()) return;
+        if (!new URL(request.url()).pathname.includes('/@friendlycaptcha/sdk')) {
+          return request.continue();
+        }
+      });
+    }
     const message = await solveCaptcha(page, solver);
     const state = await page.evaluate(() => ({
       values: [...new window.FormData(document.querySelector('form')).values()],
@@ -119,7 +165,12 @@ async function run(path = '/', mode = 'ready') {
       simulationStarted: window.simulationStarted,
       fields: document.querySelectorAll('input').length,
     }));
-    return { message, state };
+    return {
+      message,
+      state,
+      blockedSDKRequests,
+      delayedSettled: await page.evaluate(() => Boolean(window.delayedSettled)),
+    };
   } finally {
     if (originalURL === undefined) delete process.env.FRIENDLY_CAPTCHA_V2_TARGET_URL;
     else process.env.FRIENDLY_CAPTCHA_V2_TARGET_URL = originalURL;
@@ -190,4 +241,30 @@ for (const mode of ['empty', 'invalid']) {
 test('Friendly v2 fails when the response field is excluded from form submission', async () => {
   await assert.rejects(run('/disabled'), /token is missing from the form data/);
   assert.equal(tasks.length, 1);
+});
+
+test('Friendly v2 works alongside an existing request handler', async () => {
+  const { state } = await run('/intercepted');
+  assert.deepEqual(state.values, ['fixture-token']);
+  assert.equal(sdkRequests, 0);
+  assert.equal(tasks.length, 1);
+});
+
+test('Friendly v2 blocks a WP Rocket-style SDK import delayed until solving', async () => {
+  const { state, blockedSDKRequests, delayedSettled } = await run('/delayed');
+  assert.equal(delayedSettled, true);
+  assert.equal(blockedSDKRequests.length, 1);
+  assert.equal(sdkRequests, 0);
+  assert.equal(state.widgetLoaded, false);
+  assert.equal(state.simulationStarted, false);
+  assert.deepEqual(state.values, ['fixture-token']);
+  assert.equal(tasks.length, 1);
+  assert.deepEqual(endpoints, ['/createTask', '/getTaskResult']);
+});
+
+test('Friendly test transport rejects external endpoints before opening a connection', () => {
+  assert.throws(
+    () => globalThis.fetch('https://external.invalid/createTask'),
+    /External requests are forbidden in local tests/,
+  );
 });

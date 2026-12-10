@@ -7,7 +7,7 @@ Node.js 22.12.
 
 - `npm run lint`: passed.
 - `npm run check`: passed (includes lint).
-- `npm test`: 25 browser integration tests and 1 SDK request test passed.
+- `npm test`: 27 browser integration tests, 1 SDK request test and 1 transport guard test passed.
 - `npm audit --package-lock-only`: reports 8 existing advisories (1 critical, 1 high, 5 moderate,
   1 low). The unchanged `main` baseline (`fdc77e1`, SDK 1.1.0) reports the same affected packages
   and severity counts as this branch with SDK 2.1.0. They affect cross-spawn, ws, minimatch and
@@ -18,8 +18,10 @@ Node.js 22.12.
   callback variants, reCAPTCHA v3 script parsing, embedded Turnstile,
   reCAPTCHA Enterprise, Cloudflare Challenge navigation/HTTP verification and Tencent interception, Yandex
   SmartCaptcha token injection, GeeTest v3/v4 submission, solution injection, and visible success
-  verification. Friendly Captcha v2 adds 9 browser regressions for SDK blocking before navigation,
+  verification. Friendly Captcha v2 adds 11 browser regressions for SDK blocking before navigation,
   captured task fields, default/custom response fields, form serialization and failure propagation.
+  Regressions also cover an existing request interceptor and a WP Rocket-style delayed SDK import.
+  The Friendly Captcha suite rejects SDK fetch requests outside its local API fixture.
 - The Yandex image test verifies that the example sends `SmartCaptchaTask` with `image` and
   `imgInstructions`, without calling the paid API.
 

@@ -60,6 +60,8 @@ export function solveCaptcha(page, solver = client) {
       .setRequestInterception(true)
       .then(() => {
         page.on('request', (request) => {
+          // Another interceptor may already have continued or blocked this request.
+          if (request.isInterceptResolutionHandled()) return;
           if (new URL(request.url()).pathname.includes('/@friendlycaptcha/sdk')) {
             return request.abort();
           }
