@@ -67,6 +67,7 @@ npm run turnstile
 npm run turnstile-challenge
 npm run yandex
 npm run yandex-image
+npm run friendly-v2
 npm run tencent
 npm run geetest-v3
 npm run geetest-v4
@@ -117,6 +118,7 @@ also copying hidden project helpers.
 | reCAPTCHA v3                     | [`recaptcha_v3.js`](examples/reCAPTCHA/recaptcha_v3.js)                               | `npm run recaptcha-v3`                |
 | Cloudflare Turnstile             | [`turnstile.js`](examples/cloudflare/turnstile.js)                                    | `npm run turnstile`                   |
 | Cloudflare Challenge             | [`turnstile_challenge.js`](examples/cloudflare/turnstile_challenge.js)                | `npm run turnstile-challenge`         |
+| Friendly Captcha v2 (proxyless)  | [`friendly_captcha_v2.js`](examples/friendly/friendly_captcha_v2.js)                  | `npm run friendly-v2`                 |
 | Tencent CAPTCHA                  | [`tencent.js`](examples/tencent/tencent.js)                                           | `npm run tencent`                     |
 | Yandex SmartCaptcha              | [`yandex_smartcaptcha.js`](examples/yandex/yandex_smartcaptcha.js)                    | `npm run yandex`                      |
 | Yandex image challenge           | [`yandex_smartcaptcha_image.js`](examples/yandex/yandex_smartcaptcha_image.js)        | `npm run yandex-image`                |
@@ -133,8 +135,8 @@ image, coordinate, and balance examples print the result relevant to their task.
 
 ### Target configuration
 
-The standard reCAPTCHA v2 form example and Yandex SmartCaptcha example use official provider demos
-by default. The named-callback and discovered-callback reCAPTCHA examples require a page that
+The standard reCAPTCHA v2 form, Yandex SmartCaptcha and Friendly Captcha v2 examples use official
+provider demos by default. The named-callback and discovered-callback reCAPTCHA examples require a page that
 actually exposes the corresponding callback flow. Set `RECAPTCHA_V2_TARGET_URL` to a compatible
 page you own or are authorized to test; for the named-callback variants, also set
 `RECAPTCHA_V2_CALLBACK` to the page's callback name.
@@ -145,6 +147,14 @@ Other browser targets can be configured with `RECAPTCHA_ENTERPRISE_TARGET_URL`,
 `GEETEST_V4_TARGET_URL`. The `example.com/page_with_...` values in `.env.example` are placeholders,
 not working CAPTCHA demos. Replace them before running those examples. Changing a URL does not
 automatically adapt selectors, callbacks, submission, or acceptance checks to a different page.
+
+Friendly Captcha supports **v2 without a customer proxy** and requires SDK 2.1.0+.
+`FRIENDLY_CAPTCHA_V2_TARGET_URL` points to the official demo. The example blocks the widget SDK
+before navigation, reads the site key from the page's inline `createWidget` configuration, and
+puts the returned token into `frc-captcha-response` (or its configured `data-form-field-name`).
+It confirms that `FormData` contains the token. The demo has no server-side token verification;
+its simulated success UI is not used as proof. For a real integration, adapt callbacks/submission
+and check your backend's Friendly Captcha `siteverify` result.
 
 For Tencent, set `TENCENT_SCRIPT_URL` only when the example cannot capture the script URL from the
 page.
@@ -189,9 +199,11 @@ npm run test:live -- recaptcha-v2
 ```
 
 Running `npm run test:live` without an example name attempts every example command except Tencent
-and can create multiple paid tasks. Some examples also require target, callback, or proxy settings
+and Friendly Captcha v2 and can create multiple paid tasks. Some examples also require target, callback, or proxy settings
 described above. Prefer selecting one example explicitly. Tencent is never included in the default
-set and must be selected with `npm run test:live -- tencent`.
+set and must be selected with `npm run test:live -- tencent`. Friendly Captcha v2 also requires explicit
+selection with `npm run test:live -- friendly-v2`; its report status is `delivered`, which confirms
+form delivery without claiming server acceptance.
 
 `examples/normal_captcha/image_to_text.js` reads a local sample image and sends its base64
 contents through the SDK.

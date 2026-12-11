@@ -16,7 +16,8 @@
     "tencent-captcha",
     "image-to-text",
     "javascript",
-    "examples"
+    "examples",
+    "friendly-captcha"
   ],
   "license": "MIT",
   "engines": {
@@ -46,10 +47,11 @@
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run format:check && node scripts/check.js && npm test",
     "test": "node --test tests/*.test.js",
-    "test:live": "node --env-file-if-exists=.env scripts/live.js"
+    "test:live": "node --env-file-if-exists=.env scripts/live.js",
+    "friendly-v2": "node --env-file-if-exists=.env examples/friendly/friendly_captcha_v2.js"
   },
   "dependencies": {
-    "@captcha-solver-api/javascript-sdk": "^1.1.0",
+    "@captcha-solver-api/javascript-sdk": "^2.1.0",
     "puppeteer": "^25.13.0",
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2"

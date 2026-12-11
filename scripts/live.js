@@ -19,7 +19,8 @@ const paths = Object.fromEntries(
     }),
 );
 const allowed = Object.keys(paths);
-const examples = allowed.filter((name) => name !== 'tencent');
+const explicitOnly = ['tencent', 'friendly-v2'];
+const examples = allowed.filter((name) => !explicitOnly.includes(name));
 const selected = process.argv.slice(2).length ? process.argv.slice(2) : examples;
 if (selected.some((name) => !allowed.includes(name))) throw new Error('Unknown example name.');
 await mkdir('artifacts', { recursive: true });
@@ -32,7 +33,7 @@ for (const name of selected) {
     await main();
     report.results.push({
       name,
-      status: 'passed',
+      status: name === 'friendly-v2' ? 'delivered' : 'passed',
       seconds: (Date.now() - started) / 1000,
     });
   } catch (error) {
